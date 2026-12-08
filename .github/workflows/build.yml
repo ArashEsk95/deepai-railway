@@ -77,6 +77,34 @@ jobs:
 
           echo "Dockerfile patched successfully."
 
+      - name: Fix Railway Volume Permissions
+        if: steps.source.outputs.changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FILE="upstream/scripts/docker-entrypoint.sh"
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("upstream/scripts/docker-entrypoint.sh")
+          s = p.read_text()
+
+          marker = 'echo "[entrypoint] uid=$(id -u) user=$(id -un) home=${HOME:-?}"\n'
+
+          if marker not in s:
+              raise SystemExit("Entrypoint marker not found!")
+
+          addition = marker + """
+          # Fix Railway mounted volume ownership
+          mkdir -p /data
+          chown -R 10001:10001 /data
+          """
+
+          p.write_text(s.replace(marker, addition, 1))
+          PY
+          
       - name: Define Image Name
         id: image
         if: steps.source.outputs.changed == 'true'
